@@ -41,11 +41,16 @@ struct BackupView: View {
 				}
 			}
 		}
-		.fileImporter(isPresented: $_importing, allowedContentTypes: [.zip]) { result in
-			switch result {
-			case .success(let url): _restore(url)
-			case .failure(let error): _failure = error.localizedDescription
+		// Feather's own UIKit picker, as for IPAs and certificates: SwiftUI's fileImporter opened from
+		// a Settings page did nothing on iPad (the picker stayed open after a file was tapped).
+		.sheet(isPresented: $_importing) {
+			FileImporterRepresentableView(allowedContentTypes: [.zip], allowsMultipleSelection: false) { urls in
+				_importing = false
+				guard let url = urls.first else { return }
+				// Let the picker finish closing before the work and its alert start.
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { _restore(url) }
 			}
+			.ignoresSafeArea()
 		}
 		// SwiftUI alerts, not UIKit ones: a UIKit alert presented while the file picker is still
 		// closing is dropped without a word, which made a finished restore look like nothing happened.
