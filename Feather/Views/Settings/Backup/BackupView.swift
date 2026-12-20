@@ -12,6 +12,8 @@ struct BackupView: View {
 	@State private var _working: String?
 	@State private var _progress: Double = 0
 	@State private var _importing = false
+	@State private var _ready: BackupManager.Manifest?
+	@State private var _failure: String?
 
 	// MARK: Body
 	var body: some View {
@@ -40,7 +42,24 @@ struct BackupView: View {
 			}
 		}
 		.fileImporter(isPresented: $_importing, allowedContentTypes: [.zip]) { result in
-			if case .success(let url) = result { _restore(url) }
+			switch result {
+			case .success(let url): _restore(url)
+			case .failure(let error): _failure = error.localizedDescription
+			}
+		}
+		// SwiftUI alerts, not UIKit ones: a UIKit alert presented while the file picker is still
+		// closing is dropped without a word, which made a finished restore look like nothing happened.
+		.alert(.localized("Ready to Restore"), isPresented: Binding(get: { _ready != nil }, set: { if !$0 { _ready = nil } })) {
+			Button(.localized("Restart Now")) { UIApplication.shared.suspendAndReopen() }
+		} message: {
+			if let manifest = _ready {
+				Text(.localized("Backup from \(manifest.created.formatted(date: .abbreviated, time: .shortened)) (\(manifest.bundleIdentifier)). Feather restarts to finish."))
+			}
+		}
+		.alert(.localized("Restore Failed"), isPresented: Binding(get: { _failure != nil }, set: { if !$0 { _failure = nil } })) {
+			Button(.localized("OK"), role: .cancel) {}
+		} message: {
+			Text(_failure ?? "")
 		}
 	}
 
@@ -76,18 +95,12 @@ struct BackupView: View {
 				}
 				DispatchQueue.main.async {
 					_working = nil
-					let date = manifest.created.formatted(date: .abbreviated, time: .shortened)
-					UIAlertController.showAlertWithOk(
-						title: .localized("Ready to Restore"),
-						message: .localized("Backup from \(date) (\(manifest.bundleIdentifier)). Feather restarts now to finish.")
-					) {
-						UIApplication.shared.suspendAndReopen()
-					}
+					_ready = manifest
 				}
 			} catch {
 				DispatchQueue.main.async {
 					_working = nil
-					UIAlertController.showAlertWithOk(title: .localized("Restore Failed"), message: error.localizedDescription)
+					_failure = error.localizedDescription
 				}
 			}
 		}
