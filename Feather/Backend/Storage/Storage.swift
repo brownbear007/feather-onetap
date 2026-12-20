@@ -16,6 +16,8 @@ final class Storage: ObservableObject {
 	private let _name: String = "Feather"
 
 	init(inMemory: Bool = false) {
+		// A restore chosen in Settings › Backup & Restore is applied here, before the store opens.
+		if !inMemory { BackupManager.applyPendingRestore() }
 		container = NSPersistentContainer(name: _name)
 
 		if inMemory {
