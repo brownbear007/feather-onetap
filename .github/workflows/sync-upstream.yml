@@ -32,20 +32,22 @@ jobs:
           NEW=$(git rev-list --count HEAD..upstream/main)
           echo "Upstream commits not merged yet: $NEW"
           if [ "$NEW" = "0" ]; then echo "result=none" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if ! git merge --no-edit upstream/main; then
-            # The fork deleted upstream's release workflows; their edits to them are not wanted.
-            for f in .github/workflows/release.yml .github/workflows/update_repo.yml; do
-              git ls-files -u -- "$f" | grep -q . && git rm -q -- "$f"
-            done
-            LEFT=$(git diff --name-only --diff-filter=U)
-            if [ -n "$LEFT" ]; then
-              git merge --abort
-              BODY=$(printf 'The daily merge of khcrysalis/Feather main (%s new commits, up to %s) clashes with this fork in:\n\n%s\n\nNothing was pushed. Merge it by hand, then run Build.' "$NEW" "$(git rev-parse --short upstream/main)" "$(echo "$LEFT" | sed 's/^/- /')")
-              gh issue create -R "$GITHUB_REPOSITORY" --title "Upstream merge needs a hand ($(date -u +%F))" --body "$BODY"
-              echo "result=conflict" >> "$GITHUB_OUTPUT"; exit 1
-            fi
-            git commit --no-edit
+          # --no-ff --no-commit: stop before committing, clean or not, to put this fork's workflows back.
+          git merge --no-ff --no-commit upstream/main || true
+          git rev-parse -q --verify MERGE_HEAD > /dev/null || { echo "::error::The merge did not start"; exit 1; }
+          # Keep only this fork's workflows. Upstream's are not wanted here, and GitHub refuses a push
+          # from this job's token that adds or changes a workflow file.
+          rm -rf .github/workflows
+          git checkout HEAD -- .github/workflows
+          git add -A .github/workflows
+          LEFT=$(git diff --name-only --diff-filter=U)
+          if [ -n "$LEFT" ]; then
+            git merge --abort
+            BODY=$(printf 'The daily merge of khcrysalis/Feather main (%s new commits, up to %s) clashes with this fork in:\n\n%s\n\nNothing was pushed. Merge it by hand, then run Build.' "$NEW" "$(git rev-parse --short upstream/main)" "$(echo "$LEFT" | sed 's/^/- /')")
+            gh issue create -R "$GITHUB_REPOSITORY" --title "Upstream merge needs a hand ($(date -u +%F))" --body "$BODY"
+            echo "result=conflict" >> "$GITHUB_OUTPUT"; exit 1
           fi
+          git commit --no-edit
           git push origin HEAD:main
           echo "result=merged" >> "$GITHUB_OUTPUT"
       - name: Build
