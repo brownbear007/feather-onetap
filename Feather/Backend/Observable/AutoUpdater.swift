@@ -47,6 +47,45 @@ final class AutoUpdater: ObservableObject {
 		if shown { installing.insert(uuid) } else { installing.remove(uuid) }
 	}
 	
+	// MARK: One install at a time
+	//
+	// The install screen runs the server iOS copies the app from. Opening another app's install screen
+	// over it stops that server and leaves the first app on "Waiting…", so the next one waits its turn.
+
+	static let installScreenFree = Notification.Name("Feather.installScreenFree")
+	private static let _servingKey = "feather.install.serving"
+
+	/// The app whose install screen is open and not finished.
+	private(set) var busyInstall: String?
+
+	func installBegan(_ app: AppInfoPresentable) {
+		busyInstall = app.uuid
+	}
+
+	/// Finished, failed or closed. Ignored when another app's screen has taken over since.
+	func installEnded(_ app: AppInfoPresentable) {
+		guard let uuid = app.uuid, busyInstall == uuid else { return }
+		busyInstall = nil
+		UserDefaults.standard.removeObject(forKey: Self._servingKey)
+		NotificationCenter.default.post(name: Self.installScreenFree, object: nil)
+	}
+
+	/// Remembered while iOS copies the app, so the next launch knows if Feather was closed during it.
+	func installServing(_ app: AppInfoPresentable, _ isServing: Bool) {
+		if isServing {
+			UserDefaults.standard.set(app.name ?? String.localized("Unknown"), forKey: Self._servingKey)
+		} else {
+			UserDefaults.standard.removeObject(forKey: Self._servingKey)
+		}
+	}
+
+	/// The app that was being copied when Feather was last closed, once.
+	func takeInterruptedInstall() -> String? {
+		guard busyInstall == nil, let name = UserDefaults.standard.string(forKey: Self._servingKey) else { return nil }
+		UserDefaults.standard.removeObject(forKey: Self._servingKey)
+		return name
+	}
+
 	/// iOS has begun installing (or finished installing) this app: it no longer needs an Update button.
 	func installStarted(_ app: AppInfoPresentable) {
 		guard let uuid = app.uuid, pendingInstall.contains(uuid) else { return }

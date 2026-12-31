@@ -72,6 +72,17 @@ struct InstallPreviewView: View {
 			default:
 				break
 			}
+			if _installationMethod == 0, !isSharing {
+				switch newStatus {
+				case .sendingPayload: AutoUpdater.shared.installServing(app, true)
+				case .installing: AutoUpdater.shared.installServing(app, false)
+				default: break
+				}
+			}
+			switch newStatus {
+			case .completed, .broken: AutoUpdater.shared.installEnded(app)
+			default: break
+			}
 			if _installationMethod == 0 {
 				if case .ready = newStatus {
 					if _serverMethod == 0 {
@@ -114,8 +125,14 @@ struct InstallPreviewView: View {
 			Text(.localized("iOS is still copying this app from Feather. If you stop now and its icon stays on “Waiting…”, hold the icon and choose Cancel Download before installing it again."))
 		}
 		.onAppear(perform: _install)
-		.onAppear { AutoUpdater.shared.installSheet(app, shown: true) }
-		.onDisappear { AutoUpdater.shared.installSheet(app, shown: false) }
+		.onAppear {
+			AutoUpdater.shared.installBegan(app)
+			AutoUpdater.shared.installSheet(app, shown: true)
+		}
+		.onDisappear {
+			AutoUpdater.shared.installEnded(app)
+			AutoUpdater.shared.installSheet(app, shown: false)
+		}
 		
 		#if !targetEnvironment(macCatalyst)
 		.onAppear {

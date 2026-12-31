@@ -23,6 +23,10 @@ struct LibraryView: View {
 	@State private var _updateCheckRotation = 0.0
 	@State private var _isUpdateCheckCompleteVisible = false
 	@State private var _isResignAllPresenting = false
+	/// Signed apps waiting for the open install screen to finish, by UUID, in order.
+	@State private var _queuedInstalls: [String] = []
+	/// The app iOS was copying when Feather was last closed.
+	@State private var _interruptedInstall: String?
 	
 	// MARK: Selection State
 	@State private var _selectedAppUUIDs: Set<String> = []
@@ -278,13 +282,31 @@ struct LibraryView: View {
 					}
 				}
 			}
+			.alert(
+				.localized("Install Interrupted"),
+				isPresented: Binding(get: { _interruptedInstall != nil }, set: { if !$0 { _interruptedInstall = nil } })
+			) {
+				Button(.localized("OK"), role: .cancel) {}
+			} message: {
+				Text(verbatim: .localized("Feather was closed while iOS was copying %@. If its icon is stuck on “Waiting…”, hold the icon and choose Cancel Download, then install it again.", arguments: _interruptedInstall ?? ""))
+			}
 			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Feather.installApp"))) { _ in
-				if let latest = _signedApps.first {
+				guard let latest = _signedApps.first else { return }
+				if AutoUpdater.shared.busyInstall != nil, let uuid = latest.uuid {
+					if !_queuedInstalls.contains(uuid) { _queuedInstalls.append(uuid) }
+				} else {
 					_selectedInstallAppPresenting = AnyApp(base: latest)
 				}
 			}
+			.onReceive(NotificationCenter.default.publisher(for: AutoUpdater.installScreenFree)) { _ in
+				// A moment for a closing sheet to finish, so the next one can open.
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { _installNextQueued() }
+			}
 			// Look for updates whenever the library opens, and again once a one-tap update is done.
 			.task {
+				if let name = AutoUpdater.shared.takeInterruptedInstall() {
+					_interruptedInstall = name
+				}
 				await _checkForUpdates()
 			}
 			.onReceive(NotificationCenter.default.publisher(for: Notification.Name("Feather.autoUpdateFinished"))) { _ in
@@ -344,6 +366,18 @@ extension LibraryView {
 		}
 		
 		return allApps
+	}
+	
+	private func _installNextQueued() {
+		guard AutoUpdater.shared.busyInstall == nil else { return }
+		while !_queuedInstalls.isEmpty {
+			let uuid = _queuedInstalls.removeFirst()
+			// Skip one that was deleted or replaced by a newer signed copy meanwhile.
+			if let app = _signedApps.first(where: { $0.uuid == uuid }) {
+				_selectedInstallAppPresenting = AnyApp(base: app)
+				return
+			}
+		}
 	}
 	
 	private func _checkForUpdates() async {
