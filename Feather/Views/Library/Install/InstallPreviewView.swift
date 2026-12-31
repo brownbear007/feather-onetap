@@ -29,6 +29,13 @@ struct InstallPreviewView: View {
 		return false
 	}
 	
+	/// Semi Local: the app is ready, but iOS has not started downloading it.
+	private var _isWaitingForPrompt: Bool {
+		guard _installationMethod == 0, _serverMethod == 1, !isSharing else { return false }
+		if case .ready = viewModel.status { return true }
+		return false
+	}
+	
 	var app: AppInfoPresentable
 	@StateObject var viewModel: InstallerStatusViewModel
 	@StateObject var installer: ServerInstaller
@@ -167,6 +174,15 @@ struct InstallPreviewView: View {
 					UIApplication.openApp(with: app.identifier ?? "")
 				} label: {
 					NBButton("Open", systemImage: "", style: .text)
+				}
+				.padding()
+				.compatTransition()
+			} else if _isWaitingForPrompt {
+				// Asks iOS directly, for when the Safari sheet was closed or its prompt never came.
+				Button {
+					if let url = URL(string: installer.iTunesLinkExternal) { UIApplication.shared.open(url) }
+				} label: {
+					NBButton(.localized("Ask Again"), systemImage: "", style: .text)
 				}
 				.padding()
 				.compatTransition()

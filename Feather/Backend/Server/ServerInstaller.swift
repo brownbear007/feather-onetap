@@ -64,6 +64,13 @@ class ServerInstaller: Identifiable, ObservableObject {
 					return Response(status: .notFound)
 				}
 				
+				// iOS checks the file with a HEAD request before it downloads it, which can be before its
+				// Install prompt is answered. Only the download itself counts as sending: that status
+				// closes the Safari sheet the prompt comes from.
+				if req.method == .HEAD {
+					return req.fileio.streamFile(at: packageUrl.path)
+				}
+				
 				self._updateStatus(.sendingPayload)
 				
 				return req.fileio.streamFile(
