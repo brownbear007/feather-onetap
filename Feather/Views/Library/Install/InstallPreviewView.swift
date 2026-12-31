@@ -19,6 +19,15 @@ struct InstallPreviewView: View {
 	@AppStorage("Feather.serverMethod") private var _serverMethod: Int = 0
 	@State private var _isWebviewPresenting = false
 	@State private var progressTask: Task<Void, Never>?
+	@State private var _isStopAlertPresenting = false
+	
+	/// iOS is copying the app from this screen's server, which stops when the screen closes. Closing it
+	/// now leaves the app on "Waiting…" on the Home Screen, and later installs of it hang behind that.
+	private var _isServing: Bool {
+		guard _installationMethod == 0, !isSharing else { return false }
+		if case .sendingPayload = viewModel.status { return true }
+		return false
+	}
 	
 	var app: AppInfoPresentable
 	@StateObject var viewModel: InstallerStatusViewModel
@@ -97,6 +106,13 @@ struct InstallPreviewView: View {
 				}
 			}
 		}
+		.interactiveDismissDisabled(_isServing)
+		.alert(.localized("Stop Installing?"), isPresented: $_isStopAlertPresenting) {
+			Button(.localized("Keep Installing"), role: .cancel) {}
+			Button(.localized("Stop"), role: .destructive) { dismiss() }
+		} message: {
+			Text(.localized("iOS is still copying this app from Feather. If you stop now and its icon stays on “Waiting…”, hold the icon and choose Cancel Download before installing it again."))
+		}
 		.onAppear(perform: _install)
 		.onAppear { AutoUpdater.shared.installSheet(app, shown: true) }
 		.onDisappear { AutoUpdater.shared.installSheet(app, shown: false) }
@@ -134,6 +150,14 @@ struct InstallPreviewView: View {
 					UIApplication.openApp(with: app.identifier ?? "")
 				} label: {
 					NBButton("Open", systemImage: "", style: .text)
+				}
+				.padding()
+				.compatTransition()
+			} else if _isServing {
+				Button {
+					_isStopAlertPresenting = true
+				} label: {
+					NBButton(.localized("Stop"), systemImage: "", style: .text)
 				}
 				.padding()
 				.compatTransition()

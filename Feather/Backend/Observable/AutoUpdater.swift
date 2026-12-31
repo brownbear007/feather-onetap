@@ -179,6 +179,10 @@ final class AutoUpdater: ObservableObject {
 		var identifiers = Set([newSigned.identifier, pending.oldIdentifier].compactMap { $0 })
 		if let id = imported.identifier { identifiers.insert(id) }
 		for old in _signed() where old.uuid != newSigned.uuid && identifiers.contains(old.identifier ?? "") {
+			if let uuid = old.uuid {
+				pendingInstall.remove(uuid)
+				resigned.remove(uuid)
+			}
 			Storage.shared.deleteApp(for: old)
 		}
 		var importedIdentifiers = Set([imported.identifier, pending.sourceIdentifier, pending.oldIdentifier].compactMap { $0 })
@@ -227,11 +231,16 @@ final class AutoUpdater: ObservableObject {
 	}
 
 	/// An imported copy of this update, newer than the app being updated, waiting to be signed.
+	/// It must be the version the source offers now: one left from an earlier, unfinished update is not.
 	private func _downloadedCopy(of update: AppUpdate, newerThan app: AppInfoPresentable) -> Imported? {
 		let identifiers = Set([update.bundleIdentifier, app.identifier].compactMap { $0 })
 		let after = app.date ?? .distantPast
+		let sourceVersions = Storage.shared.getSourceMetadata().reduce(into: [String: String]()) {
+			$0[$1.appUUID] = $1.sourceAppVersion
+		}
 		return _imported().first {
 			$0.uuid != app.uuid && identifiers.contains($0.identifier ?? "") && ($0.date ?? .distantPast) > after
+				&& (sourceVersions[$0.uuid ?? ""] ?? $0.version) == update.remoteVersion
 		}
 	}
 	

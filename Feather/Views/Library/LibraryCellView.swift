@@ -219,7 +219,12 @@ extension LibraryCellView {
 				_updating(status)
 			} else if let uuid = app.uuid, autoUpdater.installing.contains(uuid) {
 				_updating(.localized("Installing"))
-			} else if app.isSigned, let uuid = app.uuid, autoUpdater.pendingInstall.contains(uuid) {
+			} else if
+				app.isSigned, let uuid = app.uuid, autoUpdater.pendingInstall.contains(uuid),
+				// The source has moved on since: fall through to Update, which gets the newer build
+				// rather than installing this one. Re-signed copies keep their Install button.
+				autoUpdater.resigned.contains(uuid) || updateManager.update(for: app) == nil
+			{
 				// Signed by a one-tap update, but the install sheet was closed before iOS installed it.
 				Button {
 					selectedInstallAppPresenting = AnyApp(base: app)
