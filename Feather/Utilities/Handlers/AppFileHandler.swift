@@ -112,23 +112,26 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 			return
 		}
 		
-		let bundle = Bundle(url: appUrl)
-		
-		Storage.shared.addImported(
-			uuid: _uuid,
-			source: _sourceProvenance?.sourceRepositoryURL,
-			appName: bundle?.name,
-			appIdentifier: bundle?.bundleIdentifier,
-			appVersion: bundle?.version,
-			appIcon: bundle?.iconFileName
-		) { _ in }
-		
-		if let sourceProvenance = _sourceProvenance {
-			Storage.shared.addSourceMetadata(
-				for: _uuid,
-				kind: .imported,
-				provenance: sourceProvenance
-			)
+		// The library's database belongs to the main thread.
+		await MainActor.run {
+			let bundle = Bundle(url: appUrl)
+			
+			Storage.shared.addImported(
+				uuid: _uuid,
+				source: _sourceProvenance?.sourceRepositoryURL,
+				appName: bundle?.name,
+				appIdentifier: bundle?.bundleIdentifier,
+				appVersion: bundle?.version,
+				appIcon: bundle?.iconFileName
+			) { _ in }
+			
+			if let sourceProvenance = _sourceProvenance {
+				Storage.shared.addSourceMetadata(
+					for: _uuid,
+					kind: .imported,
+					provenance: sourceProvenance
+				)
+			}
 		}
 	}
 	

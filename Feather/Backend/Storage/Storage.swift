@@ -7,6 +7,7 @@
 
 import CoreData
 import Foundation
+import OSLog
 
 // MARK: - Storage
 final class Storage: ObservableObject {
@@ -42,6 +43,18 @@ final class Storage: ObservableObject {
 			if self.context.hasChanges {
 				try? self.context.save()
 			}
+		}
+	}
+	
+	/// Saves right away and says whether it worked. Main thread only.
+	func saveContextNow() -> Bool {
+		guard context.hasChanges else { return true }
+		do {
+			try context.save()
+			return true
+		} catch {
+			Logger.misc.error("Library could not be saved: \(error)")
+			return false
 		}
 	}
 	

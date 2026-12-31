@@ -155,7 +155,8 @@ final class SigningHandler: NSObject {
 			return
 		}
 		
-		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+		// The library's database belongs to the main thread.
+		await MainActor.run {
 			let bundle = Bundle(url: appUrl)
 			
 			Storage.shared.addSigned(
@@ -168,15 +169,14 @@ final class SigningHandler: NSObject {
 				appIcon: bundle?.iconFileName
 			) { _ in
 				Logger.signing.info("[\(self._uuid)] Added to database")
-				continuation.resume()
 			}
+			
+			Storage.shared.copySourceMetadata(
+				from: _app.uuid,
+				to: _uuid,
+				kind: .signed
+			)
 		}
-		
-		Storage.shared.copySourceMetadata(
-			from: _app.uuid,
-			to: _uuid,
-			kind: .signed
-		)
 	}
 	
 	private func _directory() async throws -> URL {

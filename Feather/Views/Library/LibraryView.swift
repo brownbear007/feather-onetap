@@ -304,6 +304,8 @@ struct LibraryView: View {
 			}
 			// Look for updates whenever the library opens, and again once a one-tap update is done.
 			.task {
+				// Entries an unfinished update left behind without their files.
+				Storage.shared.removeEntriesWithoutFiles()
 				if let name = AutoUpdater.shared.takeInterruptedInstall() {
 					_interruptedInstall = name
 				}
